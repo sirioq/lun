@@ -156,6 +156,7 @@ main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
           <button class="hbtn primary" id="b-go">▶ Start the reveal</button>
           <button class="hbtn" id="b-new">New round</button>
           <button class="hbtn" id="b-end">End class</button>
+          <button class="hbtn" id="b-music">🔊 Music on</button>
         </div>
         <div class="chips" id="chips"></div>
         <p class="mute" id="t-hint" style="margin-top:12px"></p>
@@ -326,14 +327,14 @@ $('skip').onclick    = () => { fast = true; };
 $('win-close').onclick = () => { $('win-overlay').hidden = true; };
 $('b-new').onclick   = async () => {
   if(cur().length && !confirm('Start a new round with the same players and clear all current bids?')) return;
-  tok++; $('stage').hidden = true;
+  tok++; Music.stop(); $('stage').hidden = true;
   await remove(ref(db, `${base()}/bids`));
   await writeState({round:state.round+1, phase:'lobby', result:null});
 };
 
 $('b-end').onclick = async () => {
   if(!confirm('End this class and delete all its data (players, bids and scores)? This cannot be undone.')) return;
-  tok++;
+  tok++; Music.stop();
   try { await remove(ref(db, base())); } catch(e){ alert('Could not delete the class data.'); return; }
   location.reload();
 };
@@ -370,10 +371,107 @@ function celebrate(w){
   $('win-overlay').hidden = false; confettiWaves();
 }
 
+/* ---------- music (synthesised with the Web Audio API, no audio files) ---------- */
+const Music = (() => {
+  let ctx = null, master = null, drone = null, beatTimer = null, level = 0, running = false, muted = false;
+  try { muted = localStorage.getItem('lun-mute') === '1'; } catch(e){}
+  const ensure = () => {
+    if(!ctx){
+      const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return false;
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9; master.connect(ctx.destination);
+    }
+    if(ctx.state === 'suspended') ctx.resume();
+    return true;
+  };
+  const env = (g, t, a, peak, d) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
+  function tone(freq, t, dur, type, peak, glideTo){
+    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if(glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t + dur);
+    f.type = 'lowpass'; f.frequency.value = 2600;
+    env(g, t, 0.03, peak, dur); o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.2);
+  }
+  function thump(t, peak){
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.18);
+    env(g, t, 0.005, peak, 0.3); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.5);
+  }
+  function noise(t, dur, peak, cutoff){
+    const n = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    for(let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = buf; f.type = 'lowpass'; f.frequency.value = cutoff; env(g, t, 0.01, peak, dur);
+    src.connect(f); f.connect(g); g.connect(master); src.start(t);
+  }
+  function beat(){
+    if(!running) return;
+    const t = ctx.currentTime;
+    thump(t, 0.45 + 0.4 * level); thump(t + 0.2, 0.3 + 0.3 * level);
+    beatTimer = setTimeout(beat, 1000 - 520 * level);
+  }
+  function stopDrone(fade){
+    running = false; clearTimeout(beatTimer);
+    if(drone){
+      const d = drone, t = ctx.currentTime; drone = null;
+      d.g.gain.cancelScheduledValues(t); d.g.gain.setValueAtTime(Math.max(d.g.gain.value, 0.0001), t); d.g.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+      d.oscs.forEach(o => o.stop(t + fade + 0.1));
+    }
+  }
+  return {
+    isMuted: () => muted,
+    setMuted(m){
+      muted = m; try { localStorage.setItem('lun-mute', m ? '1' : '0'); } catch(e){}
+      if(master) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.05);
+    },
+    start(){
+      if(!ensure()) return; stopDrone(0.1); running = true; level = 0;
+      const t = ctx.currentTime, g = ctx.createGain(), f = ctx.createBiquadFilter(), oscs = [];
+      f.type = 'lowpass'; f.frequency.value = 220; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13, t + 2.5);
+      [[55, 'sawtooth'], [55.7, 'sawtooth'], [27.5, 'sine']].forEach(([fr, ty]) => {
+        const o = ctx.createOscillator(); o.type = ty; o.frequency.value = fr; o.connect(f); o.start(t); oscs.push(o);
+      });
+      f.connect(g); g.connect(master); drone = {g, f, oscs}; beat();
+    },
+    progress(l){
+      if(!ctx || !drone) return; level = l; const t = ctx.currentTime;
+      drone.f.frequency.linearRampToValueAtTime(220 + 1500 * l, t + 1);
+      drone.oscs[0].frequency.exponentialRampToValueAtTime(55 * (1 + 0.3 * l), t + 1);
+      drone.oscs[1].frequency.exponentialRampToValueAtTime(55.7 * (1 + 0.3 * l), t + 1);
+    },
+    tick(n){ if(ctx && running) tone(500 + n * 18, ctx.currentTime, 0.1, 'square', 0.04); },
+    hit(){
+      if(!ctx) return; const t = ctx.currentTime;
+      noise(t, 0.9, 0.5, 900); thump(t, 1); tone(110, t, 1.4, 'sawtooth', 0.22, 80); tone(155.6, t, 1.4, 'sawtooth', 0.18, 110);
+    },
+    riser(sec){
+      if(!ctx) return; const t = ctx.currentTime; this.progress(1);
+      tone(180, t, sec, 'sawtooth', 0.14, 1500); tone(270, t, sec, 'sawtooth', 0.1, 2250); noise(t, sec, 0.12, 4000);
+    },
+    fanfare(){
+      if(!ensure()) return; stopDrone(0.4);
+      const t = ctx.currentTime + 0.15;
+      [0, 0.12, 0.24].forEach(d => thump(t + d, 1));
+      [[523.25, 0], [659.25, 0.2], [783.99, 0.4]].forEach(([f, d]) => { tone(f, t + d, 0.5, 'sawtooth', 0.14); tone(f * 2, t + d, 0.4, 'triangle', 0.06); });
+      [[261.63, 0.65], [329.63, 0.65], [392, 0.65], [523.25, 0.65], [1046.5, 0.65]].forEach(([f, d]) => tone(f, t + d, 2.8, f > 900 ? 'triangle' : 'sawtooth', f > 900 ? 0.12 : 0.1));
+      noise(t + 0.65, 1.2, 0.25, 6000); thump(t + 0.65, 1);
+      [[783.99, 2.2], [1046.5, 2.4], [1318.5, 2.6], [1568, 2.8]].forEach(([f, d]) => tone(f, t + d, 1.2, 'triangle', 0.08));
+    },
+    fail(){
+      if(!ensure()) return; stopDrone(0.4);
+      const t = ctx.currentTime + 0.15;
+      [[196, 0], [185, 0.6], [174.6, 1.2]].forEach(([f, d]) => tone(f, t + d, 0.55, 'sawtooth', 0.2));
+      tone(164.8, t + 1.8, 1.8, 'sawtooth', 0.2, 120); thump(t + 1.8, 0.9);
+    },
+    stop(){ if(ctx) stopDrone(0.3); }
+  };
+})();
+$('b-music').textContent = Music.isMuted() ? '🔇 Music off' : '🔊 Music on';
+$('b-music').onclick = () => { Music.setMuted(!Music.isMuted()); $('b-music').textContent = Music.isMuted() ? '🔇 Music off' : '🔊 Music on'; };
+
 /* ---------- reveal ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, fast ? Math.min(ms,60) : ms));
 async function reveal(){
-  const my = ++tok; fast = false; revealing = true;
+  const my = ++tok; fast = false; revealing = true; Music.start();
   const snap = cur(), groups = {};
   snap.forEach(b => { (groups[b.n] = groups[b.n] || []).push({id:b.id, name:b.name}); });
   const maxBid = Math.max(...snap.map(b => b.n));
@@ -390,26 +488,26 @@ async function reveal(){
   let winner = null;
   for(let n=1;n<=maxBid;n++){
     if(my!==tok) return;
-    const g = groups[n]; cells[n].classList.add('cur'); big.className = 'big pop'; big.textContent = n;
-    if(!g){ msg.textContent = 'Nobody picked ' + n; names.textContent = ' '; await sleep(1000);
+    const g = groups[n]; cells[n].classList.add('cur'); big.className = 'big pop'; big.textContent = n; Music.progress(n / maxBid);
+    if(!g){ Music.tick(n); msg.textContent = 'Nobody picked ' + n; names.textContent = ' '; await sleep(1000);
       cells[n].classList.remove('cur'); cells[n].classList.add('empty'); big.className = 'big'; continue; }
     msg.textContent = g.length===1 ? 'Someone picked ' + n + '…' : g.length + ' people picked ' + n + '…'; names.textContent = ' ';
     await sleep(2000);
     if(g.length > 1){
       for(let i=0;i<g.length;i++){ names.textContent = g.slice(0,i+1).map(p => p.name).join('  ·  '); tags[g[i].id].classList.add('x'); await sleep(1300); }
       await sleep(1000);
-      big.className = 'big bad shake'; msg.textContent = '💥 Collision! ' + n + ' is eliminated';
+      Music.hit(); big.className = 'big bad shake'; msg.textContent = '💥 Collision! ' + n + ' is eliminated';
       cells[n].classList.remove('cur'); cells[n].classList.add('out'); await sleep(3000); big.className = 'big';
     } else {
-      names.textContent = '…'; msg.textContent = 'Only one person picked ' + n + '…'; big.className = 'big good'; await sleep(4500);
+      names.textContent = '…'; msg.textContent = 'Only one person picked ' + n + '…'; big.className = 'big good'; Music.riser(4.5); await sleep(4500);
       winner = {n, name:g[0].name, id:g[0].id}; cells[n].classList.remove('cur'); cells[n].classList.add('win'); tags[g[0].id].classList.add('win');
       big.className = 'big win pop'; msg.textContent = '🏆 We have a winner!'; names.textContent = g[0].name + ' wins with ' + n + '!';
-      celebrate(winner); break;
+      celebrate(winner); Music.fanfare(); break;
     }
   }
   if(!winner && my===tok){
     msg.textContent = 'All ' + snap.length + ' bids counted…'; names.textContent = ' '; await sleep(2500); if(my!==tok) return;
-    big.className = 'big bad'; big.textContent = '✗'; msg.textContent = 'No unique number. Nobody wins!'; names.textContent = 'Everyone was too predictable. Try another round.';
+    Music.fail(); big.className = 'big bad'; big.textContent = '✗'; msg.textContent = 'No unique number. Nobody wins!'; names.textContent = 'Everyone was too predictable. Try another round.';
   }
   revealing = false; $('skip').hidden = true;
   if(my===tok){
