@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Lowest Unique Number</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display:ital@0;1&display=swap');
+:root{
+  --bg:#fafaf8; --white:#ffffff; --border:#e8e6e1; --border-focus:#b5a898;
+  --text:#2c2825; --muted:#9a9189; --soft:#f2f0ec;
+  --accent:#f77e9d; --accent-dark:#d45f7f; --accent-bg:#fef0f4;
+  --blue:#4a7fc1; --green:#4a9e6e; --red:#c14a4a;
+  --shadow-sm:0 1px 3px rgba(44,40,37,.08),0 4px 16px rgba(44,40,37,.04);
+  --shadow-md:0 2px 8px rgba(44,40,37,.10),0 8px 24px rgba(44,40,37,.06);
+  --radius:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
+[hidden]{display:none!important}
+
+/* header */
+header{position:sticky;top:0;z-index:30;background:var(--white);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:8px 12px;gap:8px;flex-wrap:wrap;min-height:54px}
+.logo{width:30px;height:30px;background:var(--accent);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+header h1{font-family:'DM Serif Display',serif;font-size:1.15rem;font-weight:400}
+.spacer{flex:1}
+.hbtn{display:flex;align-items:center;gap:5px;height:32px;padding:0 12px;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--soft);color:var(--muted);font-family:inherit;font-size:.78rem;font-weight:500;cursor:pointer;transition:all .15s;user-select:none}
+.hbtn:active{background:var(--border)}
+.hbtn:disabled{opacity:.4;cursor:default}
+.hbtn.primary{background:var(--accent-bg);border-color:var(--accent);color:var(--accent-dark);font-weight:600}
+.hbtn.green{background:#f0faf4;border-color:rgba(74,158,110,.5);color:var(--green);font-weight:600}
+.pill{display:inline-block;padding:3px 12px;border-radius:20px;font-size:.72rem;font-weight:600;background:var(--soft);border:1px solid var(--border);color:var(--muted)}
+.pill.open{background:#f0faf4;border-color:rgba(74,158,110,.4);color:var(--green)}
+.pill.live{background:var(--accent-bg);border-color:var(--accent);color:var(--accent-dark)}
+.code-tag{font-size:.72rem;font-weight:600;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.code-tag b{color:var(--text);font-size:.95rem;letter-spacing:.12em}
+
+/* entry */
+#entry-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.entry-card{background:var(--white);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-md);padding:30px 26px;width:100%;max-width:340px;text-align:center}
+.entry-logo{width:52px;height:52px;background:var(--accent);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;margin:0 auto 14px}
+.entry-card h1{font-family:'DM Serif Display',serif;font-size:1.5rem;font-weight:400;margin-bottom:6px}
+.entry-sub{font-size:.82rem;color:var(--muted);margin-bottom:22px}
+.entry-field{text-align:left;margin-bottom:14px}
+label{display:block;font-size:.72rem;font-weight:600;color:var(--muted);margin-bottom:5px;letter-spacing:.04em;text-transform:uppercase}
+input{width:100%;height:44px;padding:0 13px;border:1.5px solid var(--border);border-radius:var(--radius);background:var(--soft);color:var(--text);font-family:inherit;font-size:1.05rem;font-weight:600;outline:none;text-align:center;letter-spacing:.06em;transition:border-color .15s,background .15s}
+input:focus{background:var(--white);border-color:var(--border-focus)}
+.err{font-size:.8rem;color:var(--red);min-height:20px;margin-bottom:8px}
+.entry-btn{width:100%;height:44px;border-radius:var(--radius);border:1.5px solid var(--accent);background:var(--accent);color:#fff;font-family:inherit;font-size:.95rem;font-weight:600;cursor:pointer;transition:all .15s;margin-bottom:10px}
+.entry-btn:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
+.entry-btn:disabled{opacity:.5}
+.entry-teacher{width:100%;height:38px;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--soft);color:var(--muted);font-family:inherit;font-size:.82rem;font-weight:500;cursor:pointer;transition:all .15s}
+.entry-teacher:hover{border-color:var(--border-focus);color:var(--text)}
+
+/* layout */
+main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
+.card{background:var(--white);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-sm);padding:18px;margin-bottom:14px}
+.center{text-align:center}
+.mute{color:var(--muted);font-size:.82rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+.bidrow{display:flex;gap:8px}
+.bidrow input.num{width:110px;flex:none}
+.big-msg{font-family:'DM Serif Display',serif;font-size:1.4rem;margin:12px 0 4px}
+
+/* chips */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;justify-content:center}
+.chip{background:var(--soft);border:1px solid var(--border);border-radius:20px;padding:4px 6px 4px 12px;font-size:.8rem;font-weight:500;display:flex;align-items:center;gap:6px}
+.chip b{color:var(--green)}
+.chip button{background:none;border:0;color:var(--muted);font-size:1.05rem;line-height:1;padding:0 6px;cursor:pointer}
+
+/* reveal stage */
+.msg{font-family:'DM Serif Display',serif;font-size:1.35rem;min-height:1.9em}
+.big{font-family:'DM Serif Display',serif;font-size:min(30vw,9rem);line-height:1;margin:6px 0;transition:color .2s,transform .25s}
+.big.pop{transform:scale(1.12)}.big.bad{color:var(--red)}.big.good{color:var(--green)}.big.win{color:var(--accent-dark)}
+.names{min-height:2.4em;color:var(--muted);font-size:1rem;margin-top:4px}
+.names.win{color:var(--text);font-size:1.5rem;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin-top:18px}
+.cell{aspect-ratio:1;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:600;color:var(--muted);transition:all .25s}
+.cell.has{color:var(--text);border-color:var(--border-focus);background:var(--white)}
+.cell.cur{background:var(--blue);border-color:var(--blue);color:#fff;transform:scale(1.15)}
+.cell.out{background:var(--red);border-color:var(--red);color:#fff}
+.cell.empty{opacity:.35}
+.cell.win{background:var(--accent);border-color:var(--accent-dark);color:#fff;transform:scale(1.2)}
+.shake{animation:shake .45s}
+@keyframes shake{20%{transform:translateX(-10px)}40%{transform:translateX(10px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+.conf{position:fixed;top:-20px;width:10px;height:14px;z-index:99;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+</style>
+</head>
+<body>
+
+<div id="entry-screen">
+  <div class="entry-card">
+    <div class="entry-logo">🎯</div>
+    <h1>Lowest Unique Number</h1>
+    <p class="entry-sub">Enter your class code and name to join</p>
+    <div class="entry-field">
+      <label>Class code</label>
+      <input id="entry-code" type="text" maxlength="6" placeholder="e.g. PHYS1" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </div>
+    <div class="entry-field">
+      <label>Your name</label>
+      <input id="entry-name" type="text" maxlength="24" placeholder="e.g. Alex" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="err" id="entry-error"></div>
+    <button class="entry-btn" id="btn-join">Join game →</button>
+    <button class="entry-teacher" id="btn-host">🎓 Host this class (teacher)</button>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div class="logo">🎯</div>
+    <h1>Lowest Unique Number</h1>
+    <div class="spacer"></div>
+    <span class="code-tag">Class <b id="h-code"></b></span>
+    <span class="pill" id="h-phase"></span>
+  </header>
+  <main>
+    <!-- STUDENT -->
+    <section id="student" hidden>
+      <div class="card center">
+        <div class="mute">Round <b id="s-round">1</b> · playing as <b id="s-name"></b></div>
+        <div class="big-msg" id="s-msg"></div>
+        <div class="mute" id="s-sub"></div>
+      </div>
+      <div class="card" id="s-form" hidden>
+        <div class="entry-field" style="margin-bottom:10px"><label>Your number (1–30)</label>
+          <div class="bidrow"><input id="s-num" type="number" inputmode="numeric" min="1" max="30" placeholder="1–30"><button class="entry-btn" id="s-send" style="margin:0">Lock in bid</button></div>
+        </div>
+        <div class="err" id="s-err" style="margin:0"></div>
+      </div>
+    </section>
+
+    <!-- TEACHER -->
+    <section id="teacher" hidden>
+      <div class="card center">
+        <div class="mute">Round <b id="t-round">1</b> · <b id="t-count">0</b> bids in</div>
+        <div class="row" style="margin-top:12px">
+          <button class="hbtn green" id="b-open">Open bids</button>
+          <button class="hbtn" id="b-close">Close bids</button>
+          <button class="hbtn primary" id="b-go">▶ Start the reveal</button>
+          <button class="hbtn" id="b-new">New round</button>
+        </div>
+        <div class="chips" id="chips"></div>
+        <p class="mute" id="t-hint" style="margin-top:12px"></p>
+      </div>
+      <div class="card center" id="stage" hidden>
+        <div class="msg" id="msg">&nbsp;</div>
+        <div class="big" id="big">?</div>
+        <div class="names" id="names">&nbsp;</div>
+        <div class="grid" id="grid"></div>
+        <div class="row" style="margin-top:16px"><button class="hbtn" id="skip">Speed up</button></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getDatabase, ref, set, remove, onValue, get } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBbjleVimHnfAcsl4w80OlOGDfriA5U0II",
+  authDomain: "moments-balance.firebaseapp.com",
+  databaseURL: "https://moments-balance-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "moments-balance",
+  storageBucket: "moments-balance.firebasestorage.app",
+  messagingSenderId: "435551912407",
+  appId: "1:435551912407:web:0b266cd505c954289d0b92",
+  measurementId: "G-FBJ1R2YXJ9"
+};
+const db = getDatabase(initializeApp(firebaseConfig));
+
+const MAX = 30, $ = id => document.getElementById(id);
+const labels = {open:'Bids open', closed:'Bids closed', reveal:'Reveal live', done:'Round finished'};
+
+// a per-browser id so two students with the same name don't overwrite each other
+let myId;
+try { myId = localStorage.getItem('lun-id'); if(!myId){ myId = Math.random().toString(36).slice(2,10); localStorage.setItem('lun-id', myId); } }
+catch(e){ myId = Math.random().toString(36).slice(2,10); }
+
+let code = '', myName = '', isTeacher = false;
+let state = {round:1, phase:'closed'}, bids = [], myBid = null;
+let revealing = false, fast = false, tok = 0;
+
+const base = () => `lowestunique/${code}`;
+const writeState = p => {
+  state = {...state, ...p};
+  return set(ref(db, `${base()}/state`), {round:state.round, phase:state.phase, hostId:state.hostId||myId, result:state.result||null});
+};
+
+function showApp(){
+  $('entry-screen').hidden = true; $('app').hidden = false;
+  $('h-code').textContent = code;
+  $(isTeacher ? 'teacher' : 'student').hidden = false;
+  onValue(ref(db, `${base()}/state`), s => { if(s.exists()) state = s.val(); render(); });
+  if(isTeacher){
+    onValue(ref(db, `${base()}/bids`), s => {
+      const v = s.val() || {}; bids = Object.entries(v).map(([id,b]) => ({id, ...b})); render();
+    });
+  } else {
+    $('s-name').textContent = myName;
+    onValue(ref(db, `${base()}/bids/${myId}`), s => { myBid = s.val(); render(); });
+  }
+}
+
+/* ---------- entry ---------- */
+function readCode(){
+  const c = $('entry-code').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(c.length < 2){ $('entry-error').textContent = 'Please enter a class code.'; return null; }
+  return c;
+}
+$('btn-join').onclick = () => {
+  const c = readCode(); if(!c) return;
+  const n = $('entry-name').value.trim();
+  if(!n){ $('entry-error').textContent = 'Please enter your name.'; return; }
+  code = c; myName = n; isTeacher = false; showApp();
+};
+$('btn-host').onclick = async () => {
+  const c = readCode(); if(!c) return;
+  code = c; isTeacher = true; $('entry-error').textContent = '';
+  try {
+    const s = await get(ref(db, `${base()}/state`));
+    if(s.exists() && s.val().hostId && s.val().hostId !== myId &&
+       !confirm('This class already has a host on another device. Take over as host?')) return;
+    state = s.exists() ? s.val() : {round:1, phase:'closed'};
+    await writeState({hostId:myId});
+    showApp();
+  } catch(e){ $('entry-error').textContent = 'Could not reach the database. Check your connection and Firebase rules.'; }
+};
+['entry-code','entry-name'].forEach(id => $(id).addEventListener('keydown', e => { if(e.key==='Enter') $('btn-join').click(); }));
+
+/* ---------- render ---------- */
+const cur = () => bids.filter(b => b.round === state.round);
+function render(){
+  const ph = state.phase, p = $('h-phase');
+  p.textContent = labels[ph] || ''; p.className = 'pill ' + (ph==='open' ? 'open' : ph==='reveal' ? 'live' : '');
+  if(isTeacher){
+    const c = cur(); $('t-round').textContent = state.round; $('t-count').textContent = c.length;
+    const ch = $('chips'); ch.textContent = '';
+    c.forEach(b => {
+      const d = document.createElement('div'); d.className = 'chip';
+      const s = document.createElement('span'); s.textContent = b.name;
+      const k = document.createElement('b'); k.textContent = '✓';
+      const x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove bid';
+      x.onclick = () => remove(ref(db, `${base()}/bids/${b.id}`));
+      d.append(s, k, x); ch.appendChild(d);
+    });
+    $('b-open').disabled = ph==='open' || revealing; $('b-close').disabled = ph!=='open';
+    $('b-go').disabled = revealing || c.length < 2; $('b-new').disabled = revealing;
+    $('t-hint').textContent = ph==='closed' && !c.length
+      ? 'Share class code ' + code + ' with your students, then press “Open bids”.'
+      : ph==='open' ? 'Students can lock in or change bids until you close them. Numbers stay hidden until the reveal.' : '';
+  } else {
+    $('s-round').textContent = state.round;
+    const mine = myBid && myBid.round === state.round ? myBid : null;
+    $('s-form').hidden = ph !== 'open';
+    const m = $('s-msg'), sub = $('s-sub');
+    if(ph==='open'){ m.textContent = mine ? 'Bid received ✓' : 'Choose your number!'; sub.textContent = mine ? 'Your bid: ' + mine.n + '. You can change it until bids close.' : 'Pick a whole number from 1 to ' + MAX + '.'; }
+    else if(ph==='closed'){ m.textContent = mine ? 'Bids closed' : 'Waiting for your teacher…'; sub.textContent = mine ? 'Your bid of ' + mine.n + ' is locked in.' : ''; }
+    else if(ph==='reveal'){ m.textContent = 'Watch the main screen 👀'; sub.textContent = mine ? 'Your number: ' + mine.n : ''; }
+    else if(ph==='done'){
+      const r = state.result;
+      m.textContent = r && r.name ? '🏆 ' + r.name + ' wins with ' + r.n + '!' : 'No unique number this round';
+      sub.textContent = mine ? 'You picked ' + mine.n + '.' : '';
+    }
+  }
+}
+
+/* ---------- student bid ---------- */
+$('s-send').onclick = async () => {
+  const raw = $('s-num').value.trim(), n = Number(raw), e = $('s-err');
+  if(!/^\d+$/.test(raw) || n < 1 || n > MAX){ e.textContent = 'Enter a whole number from 1 to ' + MAX + '.'; return; }
+  if(state.phase !== 'open'){ e.textContent = 'Bids are closed.'; return; }
+  try { await set(ref(db, `${base()}/bids/${myId}`), {name:myName, n, round:state.round, t:Date.now()}); e.textContent = ''; $('s-num').value = ''; }
+  catch(err){ e.textContent = 'Could not save your bid. Please try again.'; }
+};
+$('s-num').addEventListener('keydown', e => { if(e.key==='Enter') $('s-send').click(); });
+
+/* ---------- teacher controls ---------- */
+$('b-open').onclick  = () => writeState({phase:'open', result:null});
+$('b-close').onclick = () => writeState({phase:'closed'});
+$('b-go').onclick    = () => reveal();
+$('skip').onclick    = () => { fast = true; };
+$('b-new').onclick   = async () => {
+  if(cur().length && !confirm('Start a new round and clear all current bids?')) return;
+  tok++; $('stage').hidden = true;
+  await remove(ref(db, `${base()}/bids`));
+  await writeState({round:state.round+1, phase:'closed', result:null});
+};
+
+/* ---------- reveal ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, fast ? Math.min(ms,60) : ms));
+function confetti(){
+  const cols = ['#f77e9d','#4a7fc1','#4a9e6e','#e07b39','#7c5cbf'];
+  for(let i=0;i<90;i++){
+    const d = document.createElement('div'); d.className = 'conf';
+    d.style.left = Math.random()*100 + 'vw'; d.style.background = cols[i%cols.length];
+    d.style.animationDuration = (2+Math.random()*2.5) + 's'; d.style.animationDelay = Math.random()*.8 + 's';
+    document.body.appendChild(d); setTimeout(() => d.remove(), 5500);
+  }
+}
+async function reveal(){
+  const my = ++tok; fast = false; revealing = true;
+  const snap = cur(), groups = {};
+  snap.forEach(b => { (groups[b.n] = groups[b.n] || []).push(b.name); });
+  const maxBid = Math.max(...snap.map(b => b.n));
+  await writeState({phase:'reveal', result:null});
+  const msg = $('msg'), big = $('big'), names = $('names'), grid = $('grid');
+  $('stage').hidden = false; $('skip').hidden = false; render();
+  grid.textContent = ''; const cells = [];
+  for(let n=1;n<=MAX;n++){ const c = document.createElement('div'); c.className = 'cell' + (groups[n] ? ' has' : ''); c.textContent = n; grid.appendChild(c); cells[n] = c; }
+  big.className = 'big'; big.textContent = '?'; names.className = 'names'; names.textContent = ' ';
+  msg.textContent = 'All ' + snap.length + ' bids are in…'; await sleep(3000); if(my!==tok) return;
+  msg.textContent = 'Counting up from 1…'; await sleep(2500);
+  let winner = null;
+  for(let n=1;n<=maxBid;n++){
+    if(my!==tok) return;
+    const g = groups[n]; cells[n].classList.add('cur'); big.className = 'big pop'; big.textContent = n;
+    if(!g){ msg.textContent = 'Nobody picked ' + n; names.textContent = ' '; await sleep(1000);
+      cells[n].classList.remove('cur'); cells[n].classList.add('empty'); big.className = 'big'; continue; }
+    msg.textContent = g.length===1 ? 'Someone picked ' + n + '…' : g.length + ' people picked ' + n + '…'; names.textContent = ' ';
+    await sleep(2000);
+    if(g.length > 1){
+      for(let i=0;i<g.length;i++){ names.textContent = g.slice(0,i+1).join('  ·  '); await sleep(1300); }
+      await sleep(1000);
+      big.className = 'big bad shake'; msg.textContent = '💥 Collision! ' + n + ' is eliminated';
+      cells[n].classList.remove('cur'); cells[n].classList.add('out'); await sleep(3000); big.className = 'big';
+    } else {
+      names.textContent = '…'; msg.textContent = 'Only one person picked ' + n + '…'; big.className = 'big good'; await sleep(4500);
+      winner = {n, name:g[0]}; cells[n].classList.remove('cur'); cells[n].classList.add('win');
+      big.className = 'big win pop'; msg.textContent = '🏆 We have a winner!'; names.className = 'names win'; names.textContent = g[0] + ' wins with ' + n + '!';
+      confetti(); break;
+    }
+  }
+  if(!winner && my===tok){ msg.textContent = 'All ' + snap.length + ' bids counted…'; names.textContent = ' '; await sleep(2500); if(my!==tok) return; big.className = 'big bad'; big.textContent = '✗'; msg.textContent = 'No unique number. Nobody wins!'; names.textContent = 'Everyone was too predictable. Try another round.'; }
+  revealing = false; $('skip').hidden = true;
+  if(my===tok) await writeState({phase:'done', result:winner});
+}
+</script>
+</body>
+</html>
