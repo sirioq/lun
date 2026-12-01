@@ -155,6 +155,7 @@ main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
           <button class="hbtn" id="b-close">Close bids</button>
           <button class="hbtn primary" id="b-go">▶ Start the reveal</button>
           <button class="hbtn" id="b-new">New round</button>
+          <button class="hbtn" id="b-end">End class</button>
         </div>
         <div class="chips" id="chips"></div>
         <p class="mute" id="t-hint" style="margin-top:12px"></p>
@@ -198,7 +199,7 @@ const firebaseConfig = {
 const db = getDatabase(initializeApp(firebaseConfig));
 
 const MAX = 30, $ = id => document.getElementById(id);
-const labels = {lobby:'Lobby', open:'Bids open', closed:'Bids closed', reveal:'Reveal live', done:'Round finished'};
+const labels = {lobby:'Lobby', open:'Bids open', closed:'Bids closed', reveal:'Reveal live', done:'Round finished', ended:'Class ended'};
 
 let myId;
 try { myId = localStorage.getItem('lun-id'); if(!myId){ myId = Math.random().toString(36).slice(2,10); localStorage.setItem('lun-id', myId); } }
@@ -206,18 +207,22 @@ catch(e){ myId = Math.random().toString(36).slice(2,10); }
 
 let code = '', myName = '', isTeacher = false, celebrated = -1;
 let state = {round:1, phase:'lobby'}, bids = [], players = [], myBid = null;
-let revealing = false, fast = false, tok = 0;
+let revealing = false, fast = false, tok = 0, seenState = false;
 
 const base = () => `lowestunique/${code}`;
 const writeState = p => {
   state = {...state, ...p};
-  return set(ref(db, `${base()}/state`), {round:state.round, phase:state.phase, result:state.result || null});
+  return set(ref(db, `${base()}/state`), {round:state.round, phase:state.phase, result:state.result || null, updated:Date.now()});
 };
 function showApp(){
   $('entry-screen').hidden = true; $('app').hidden = false;
   $('h-code').textContent = code; $('t-bigcode').textContent = code;
   $(isTeacher ? 'teacher' : 'student').hidden = false;
-  onValue(ref(db, `${base()}/state`), s => { if(s.exists()) state = s.val(); render(); });
+  onValue(ref(db, `${base()}/state`), s => {
+    if(s.exists()){ state = s.val(); seenState = true; }
+    else if(seenState && !isTeacher) state = {round:state.round, phase:'ended'};
+    render();
+  });
   if(isTeacher){
     onValue(ref(db, `${base()}/bids`), s => { bids = Object.entries(s.val() || {}).map(([id,b]) => ({id, ...b})); render(); });
     onValue(ref(db, `${base()}/players`), s => { players = Object.entries(s.val() || {}).map(([id,p]) => ({id, ...p})); render(); });
@@ -238,7 +243,7 @@ $('btn-join').onclick = async () => {
   const n = $('entry-name').value.trim();
   if(!n){ $('entry-error').textContent = 'Please enter your name.'; return; }
   code = c; myName = n; isTeacher = false;
-  try { await update(ref(db, `${base()}/players/${myId}`), {name:n}); }
+  try { await update(ref(db, `${base()}/players/${myId}`), {name:n, seen:Date.now()}); }
   catch(e){ $('entry-error').textContent = 'Could not join. Check your connection and try again.'; return; }
   showApp();
 };
@@ -252,7 +257,7 @@ $('btn-host').onclick = async () => {
     const s = await get(ref(db, `${base()}/state`));
     state = s.exists() ? s.val() : {round:1, phase:'lobby'};
     if(!s.exists()) await writeState({});
-    showApp();
+    showApp(); sweepOldClasses();
   } catch(e){ $('entry-error').textContent = 'Could not reach the database: ' + (e && e.code ? e.code : 'check your connection and Firebase rules.'); }
 };
 $('entry-name').addEventListener('keydown', e => { if(e.key==='Enter') $('btn-join').click(); });
@@ -289,7 +294,8 @@ function render(){
     const mine = myBid && myBid.round === state.round ? myBid : null;
     $('s-form').hidden = ph !== 'open';
     const m = $('s-msg'), sub = $('s-sub');
-    if(ph==='lobby'){ m.textContent = 'You’re in! 🎉'; sub.textContent = 'Waiting for your teacher to open the bidding…'; }
+    if(ph==='ended'){ m.textContent = 'This class has ended'; sub.textContent = 'Thanks for playing!'; }
+    else if(ph==='lobby'){ m.textContent = 'You’re in! 🎉'; sub.textContent = 'Waiting for your teacher to open the bidding…'; }
     else if(ph==='open'){ m.textContent = mine ? 'Bid received ✓' : 'Choose your number!'; sub.textContent = mine ? 'Your bid: ' + mine.n + '. You can change it until bids close.' : 'Pick a whole number from 1 to ' + MAX + '.'; }
     else if(ph==='closed'){ m.textContent = mine ? 'Bids closed' : 'Bids are closed'; sub.textContent = mine ? 'Your bid of ' + mine.n + ' is locked in.' : 'You didn’t submit a bid this round.'; }
     else if(ph==='reveal'){ m.textContent = 'Watch the main screen 👀'; sub.textContent = mine ? 'Your number: ' + mine.n : ''; }
@@ -324,6 +330,28 @@ $('b-new').onclick   = async () => {
   await remove(ref(db, `${base()}/bids`));
   await writeState({round:state.round+1, phase:'lobby', result:null});
 };
+
+$('b-end').onclick = async () => {
+  if(!confirm('End this class and delete all its data (players, bids and scores)? This cannot be undone.')) return;
+  tok++;
+  try { await remove(ref(db, base())); } catch(e){ alert('Could not delete the class data.'); return; }
+  location.reload();
+};
+
+// Automatically delete classes with no activity for 24 hours (runs when a teacher starts hosting)
+async function sweepOldClasses(){
+  try {
+    const all = (await get(ref(db, 'lowestunique'))).val() || {};
+    const cutoff = Date.now() - 24*60*60*1000;
+    for(const [k, v] of Object.entries(all)){
+      if(k === code) continue;
+      let last = (v.state && v.state.updated) || 0;
+      Object.values(v.players || {}).forEach(pl => { last = Math.max(last, pl.seen || 0); });
+      Object.values(v.bids || {}).forEach(b => { last = Math.max(last, b.t || 0); });
+      if(last < cutoff) await remove(ref(db, 'lowestunique/' + k));
+    }
+  } catch(e){}
+}
 
 /* ---------- celebration ---------- */
 function confetti(){
