@@ -61,6 +61,8 @@ main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
 .big-msg{font-family:'DM Serif Display',serif;font-size:1.4rem;margin:12px 0 4px}
 .bigcode{font-family:'DM Serif Display',serif;font-size:clamp(2.4rem,12vw,4.5rem);letter-spacing:.14em;color:var(--accent-dark);line-height:1.1;margin:10px 0 2px}
 
+.joined{margin:6px 0 14px;font-size:1.1rem;font-weight:600;color:var(--muted)}
+.joined-num{font-family:'DM Serif Display',serif;font-size:clamp(2.6rem,12vw,4.2rem);color:var(--green);line-height:1;vertical-align:middle;margin-right:4px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;justify-content:center}
 .chip{background:var(--soft);border:1px solid var(--border);border-radius:20px;padding:4px 6px 4px 12px;font-size:.8rem;font-weight:500;display:flex;align-items:center;gap:6px}
 .chip b{color:var(--green)}
@@ -148,6 +150,7 @@ main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
         <div id="t-lobby" hidden>
           <div class="mute">Students join with class code</div>
           <div class="bigcode" id="t-bigcode"></div>
+          <div class="joined"><span class="joined-num" id="t-joined">0</span> <span id="t-joined-label">players joined</span></div>
         </div>
         <div class="mute">Round <b id="t-round">1</b> · <b id="t-players">0</b> players · <b id="t-count">0</b> bids in</div>
         <div class="row" style="margin-top:12px">
@@ -272,6 +275,7 @@ function render(){
     const c = cur(), bidIds = new Set(c.map(b => b.id));
     $('t-round').textContent = state.round; $('t-players').textContent = players.length; $('t-count').textContent = c.length;
     $('t-lobby').hidden = ph !== 'lobby';
+    $('t-joined').textContent = players.length; $('t-joined-label').textContent = players.length === 1 ? 'player joined' : 'players joined';
     const ch = $('chips'); ch.textContent = '';
     [...players].sort((a,b) => (b.wins||0) - (a.wins||0) || (a.name||'').localeCompare(b.name||'')).forEach(pl => {
       const d = document.createElement('div'); d.className = 'chip';
