@@ -569,7 +569,8 @@ $('b-music').textContent = Music.isMuted() ? '🔇 Music off' : '🔊 Music on';
 $('b-music').onclick = () => { Music.setMuted(!Music.isMuted()); $('b-music').textContent = Music.isMuted() ? '🔇 Music off' : '🔊 Music on'; };
 
 /* ---------- reveal ---------- */
-const sleep = ms => new Promise(r => setTimeout(r, fast ? Math.min(ms,60) : ms));
+const FAST_FACTOR = 0.3; // Speed up plays the reveal at 30% of the normal delays (lower = faster)
+const sleep = ms => new Promise(r => setTimeout(r, fast ? Math.max(ms * FAST_FACTOR, 120) : ms));
 async function reveal(){
   const my = ++tok; fast = false; revealing = true; Music.start();
   await writeState({phase:'reveal', result:null});
