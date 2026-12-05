@@ -85,6 +85,9 @@ main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
 .hrow .hn.none{color:var(--muted)}
 .hrow .hw{flex:1;font-weight:500}
 .end-actions{display:flex;gap:10px;justify-content:center;margin-top:28px;flex-wrap:wrap}
+.modes{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px}
+.hbtn.sel{background:var(--accent-bg);border-color:var(--accent);color:var(--accent-dark);font-weight:600}
+.hd{color:var(--muted);font-size:.8rem;font-weight:400;margin-left:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;justify-content:center}
 .chip{background:var(--soft);border:1px solid var(--border);border-radius:20px;padding:4px 6px 4px 12px;font-size:.8rem;font-weight:500;display:flex;align-items:center;gap:6px}
 .chip b{color:var(--green)}
@@ -154,7 +157,7 @@ main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
     <!-- STUDENT -->
     <section id="student" hidden>
       <div class="card center">
-        <div class="mute">Round <b id="s-round">1</b> · playing as <b id="s-name"></b></div>
+        <div class="mute">Round <b id="s-round">1</b> · playing as <b id="s-name"></b> · <b id="s-score">0</b> pts</div>
         <div class="big-msg" id="s-msg"></div>
         <div class="mute" id="s-sub"></div>
       </div>
@@ -176,6 +179,12 @@ main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
         </div>
         <div class="mute">Round <b id="t-round">1</b> · <b id="t-players">0</b> players · <b id="t-count">0</b><span id="t-of"></span> bids in</div>
         <div class="allin" id="t-allin" hidden>✓ All <span id="t-allin-n"></span> bids are in!</div>
+        <div class="modes" id="t-modes">
+          <button class="hbtn" data-mode="classic">Classic</button>
+          <button class="hbtn" data-mode="high">High stakes</button>
+          <button class="hbtn" data-mode="penalty">High stakes + penalty</button>
+        </div>
+        <div class="mute" id="t-modedesc"></div>
         <div class="row" style="margin-top:12px">
           <button class="hbtn green" id="b-open">Open bids</button>
                     <button class="hbtn primary" id="b-go">▶ Start the reveal</button>
@@ -250,9 +259,16 @@ let state = {round:1, phase:'lobby'}, bids = [], players = [], history = [], myB
 let revealing = false, fast = false, tok = 0, seenState = false;
 
 const base = () => `lowestunique/${code}`;
+const MODES = {
+  classic: {label:'Classic', rule:'The lowest unique number wins 1 point.'},
+  high:    {label:'High stakes', rule:'The winner scores points equal to their number.'},
+  penalty: {label:'High stakes + penalty', rule:'The winner scores points equal to their number, but each collision costs −1 point.'}
+};
+const curMode = () => MODES[state.mode] ? state.mode : 'classic';
+const winPts = (mode, n) => mode === 'classic' ? 1 : n;
 const writeState = p => {
   state = {...state, ...p};
-  return set(ref(db, `${base()}/state`), {round:state.round, phase:state.phase, result:state.result || null, updated:Date.now()});
+  return set(ref(db, `${base()}/state`), {round:state.round, phase:state.phase, result:state.result || null, mode:state.mode || 'classic', updated:Date.now()});
 };
 function showApp(){
   $('entry-screen').hidden = true; $('app').hidden = false;
@@ -270,6 +286,7 @@ function showApp(){
   } else {
     $('s-name').textContent = myName;
     onValue(ref(db, `${base()}/bids/${myId}`), s => { myBid = s.val(); render(); });
+    onValue(ref(db, `${base()}/players/${myId}`), s => { $('s-score').textContent = (s.val() && s.val().score) || 0; });
   }
 }
 
@@ -316,12 +333,14 @@ function render(){
     $('t-allin').hidden = !allIn; $('t-allin-n').textContent = c.length; $('b-go').classList.toggle('pulse', allIn);
     if(allIn && chimedRound !== state.round){ chimedRound = state.round; Music.ding(); }
     $('t-lobby').hidden = ph !== 'lobby';
+    document.querySelectorAll('#t-modes button').forEach(b => { b.classList.toggle('sel', b.dataset.mode === curMode()); b.disabled = revealing || ph === 'reveal'; });
+    $('t-modedesc').textContent = MODES[curMode()].rule;
     $('t-joined').textContent = players.length; $('t-joined-label').textContent = players.length === 1 ? 'player joined' : 'players joined';
     const ch = $('chips'); ch.textContent = '';
-    [...players].sort((a,b) => (b.wins||0) - (a.wins||0) || (a.name||'').localeCompare(b.name||'')).forEach(pl => {
+    [...players].sort((a,b) => (b.score||0) - (a.score||0) || (a.name||'').localeCompare(b.name||'')).forEach(pl => {
       const d = document.createElement('div'); d.className = 'chip';
       const s = document.createElement('span'); s.textContent = pl.name; d.appendChild(s);
-      if(pl.wins){ const w = document.createElement('i'); w.textContent = '🏆' + pl.wins; d.appendChild(w); }
+      if(pl.score){ const w = document.createElement('i'); w.textContent = '★' + pl.score; d.appendChild(w); }
       if(bidIds.has(pl.id)){ const k = document.createElement('b'); k.textContent = '✓'; d.appendChild(k); }
       const x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove player';
       x.onclick = () => { remove(ref(db, `${base()}/players/${pl.id}`)); remove(ref(db, `${base()}/bids/${pl.id}`)); };
@@ -331,7 +350,7 @@ function render(){
     $('b-go').disabled = revealing || ph !== 'open' || c.length < 2;
     $('b-new').disabled = revealing;
     $('t-hint').textContent =
-      ph==='lobby' ? (players.length ? 'Names appear here as students join. Press “Open bids” when everyone is in. 🏆 shows each player’s wins.' : 'Waiting for students to join…') :
+      ph==='lobby' ? (players.length ? 'Names appear here as students join. Press “Open bids” when everyone is in. ★ shows each player’s points. Choose a scoring mode above.' : 'Waiting for students to join…') :
       ph==='open' ? (allIn ? 'Everyone has bid. Start the reveal when you’re ready. Bids close as soon as you do.' : 'Students can lock in or change bids until you start the reveal. Numbers stay hidden until then.') :
       ph==='done' ? 'Press “New round” to play again with the same players, or “End class” to see the final results.' : '';
   } else {
@@ -340,15 +359,18 @@ function render(){
     $('s-form').hidden = ph !== 'open';
     const m = $('s-msg'), sub = $('s-sub');
     if(ph==='ended'){ m.textContent = 'This class has ended'; sub.textContent = 'Thanks for playing!'; }
-    else if(ph==='lobby'){ m.textContent = 'You’re in! 🎉'; sub.textContent = 'Waiting for your teacher to open the bidding…'; }
-    else if(ph==='open'){ m.textContent = mine ? 'Bid received ✓' : 'Choose your number!'; sub.textContent = mine ? 'Your bid: ' + mine.n + '. You can change it until bids close.' : 'Pick a whole number from 1 to ' + MAX + '.'; }
+    else if(ph==='lobby'){ m.textContent = 'You’re in! 🎉'; sub.textContent = 'Waiting for your teacher to open the bidding… ' + MODES[curMode()].rule; }
+    else if(ph==='open'){ m.textContent = mine ? 'Bid received ✓' : 'Choose your number!'; sub.textContent = (mine ? 'Your bid: ' + mine.n + '. You can change it until the reveal starts. ' : 'Pick a whole number from 1 to ' + MAX + '. ') + MODES[curMode()].rule; }
     else if(ph==='closed'){ m.textContent = mine ? 'Bids closed' : 'Bids are closed'; sub.textContent = mine ? 'Your bid of ' + mine.n + ' is locked in.' : 'You didn’t submit a bid this round.'; }
     else if(ph==='reveal'){ m.textContent = 'Watch the main screen 👀'; sub.textContent = mine ? 'Your number: ' + mine.n : ''; }
     else if(ph==='done'){
       const r = state.result;
       if(r && r.id === myId){ m.textContent = '🎉 You won with ' + r.n + '!'; if(celebrated !== state.round){ celebrated = state.round; confettiWaves(); } }
       else m.textContent = r && r.name ? '🏆 ' + r.name + ' wins with ' + r.n + '!' : 'No unique number this round';
-      sub.textContent = mine ? 'You picked ' + mine.n + '.' : '';
+      let t = mine ? 'You picked ' + mine.n + '.' : '';
+      if(r && r.id === myId) t += ' +' + r.pts + (r.pts === 1 ? ' point' : ' points') + '.';
+      else if(r && Array.isArray(r.penalised) && r.penalised.includes(myId)) t += ' You collided: −1 point.';
+      sub.textContent = t;
     }
   }
 }
@@ -364,6 +386,7 @@ $('s-send').onclick = async () => {
 $('s-num').addEventListener('keydown', e => { if(e.key==='Enter') $('s-send').click(); });
 
 /* ---------- teacher controls ---------- */
+document.querySelectorAll('#t-modes button').forEach(b => { b.onclick = () => writeState({mode:b.dataset.mode}); });
 $('b-open').onclick  = () => { Music.prime(); writeState({phase:'open', result:null}); };
 $('b-go').onclick    = () => reveal();
 $('skip').onclick    = () => { fast = true; };
@@ -377,27 +400,28 @@ $('b-new').onclick = async () => {
 /* ---------- end of class: podium + winning numbers ---------- */
 function showFinal(){
   Music.stop(); tok++;
-  const tiers = [...new Set(players.filter(p => p.wins > 0).map(p => p.wins))].sort((a,b) => b-a).slice(0,3);
+  const tiers = [...new Set(players.filter(p => p.score > 0).map(p => p.score))].sort((a,b) => b-a).slice(0,3);
   const pod = $('pod'); pod.textContent = '';
   const medals = ['🥇','🥈','🥉'];
   [1,0,2].forEach(i => {
     if(tiers[i] === undefined) return;
-    const w = tiers[i], who = players.filter(p => p.wins === w).map(p => p.name).sort();
+    const w = tiers[i], who = players.filter(p => (p.score || 0) === w).map(p => p.name).sort();
     const st = document.createElement('div'); st.className = 'step r' + (i+1);
     const md = document.createElement('div'); md.className = 'medal'; md.textContent = medals[i];
     st.appendChild(md);
     who.forEach(nm => { const d = document.createElement('div'); d.className = 'pn'; d.textContent = nm; st.appendChild(d); });
-    const pw = document.createElement('div'); pw.className = 'pw'; pw.textContent = w + (w === 1 ? ' win' : ' wins'); st.appendChild(pw);
+    const pw = document.createElement('div'); pw.className = 'pw'; pw.textContent = w + (w === 1 ? ' point' : ' points'); st.appendChild(pw);
     const ped = document.createElement('div'); ped.className = 'ped'; ped.textContent = i + 1; st.appendChild(ped);
     pod.appendChild(st);
   });
-  if(!tiers.length){ const d = document.createElement('div'); d.className = 'mute'; d.textContent = 'No one won a round this game.'; pod.appendChild(d); }
+  if(!tiers.length){ const d = document.createElement('div'); d.className = 'mute'; d.textContent = 'No points were scored this game.'; pod.appendChild(d); }
   const hist = $('hist'); hist.textContent = '';
   history.forEach(h => {
     const r = document.createElement('div'); r.className = 'hrow';
     const a = document.createElement('div'); a.className = 'hr'; a.textContent = 'Round ' + h.round;
     const n = document.createElement('div'); n.className = 'hn' + (h.n ? '' : ' none'); n.textContent = h.n ? h.n : '–';
     const w = document.createElement('div'); w.className = 'hw'; w.textContent = h.n ? h.name : 'No unique number, no winner';
+    if(h.n){ const pp = h.pts || 1, sm = document.createElement('span'); sm.className = 'hd'; sm.textContent = '+' + pp + (pp === 1 ? ' pt' : ' pts') + (h.hit ? ' · ' + h.hit + (h.hit === 1 ? ' player lost' : ' players lost') + ' a point' : ''); w.appendChild(sm); }
     r.append(a, n, w); hist.appendChild(r);
   });
   if(!history.length){ const d = document.createElement('div'); d.className = 'hrow'; d.textContent = 'No rounds were completed.'; hist.appendChild(d); }
@@ -441,7 +465,7 @@ function confetti(){
 }
 function confettiWaves(){ confetti(); setTimeout(confetti, 1300); setTimeout(confetti, 2600); }
 function celebrate(w){
-  $('win-name').textContent = w.name; $('win-num').textContent = 'picked ' + w.n + ', the lowest unique number!';
+  $('win-name').textContent = w.name; $('win-num').textContent = 'picked ' + w.n + ', the lowest unique number! +' + w.pts + (w.pts === 1 ? ' point' : ' points') + (w.hit ? ' · ' + w.hit + (w.hit === 1 ? ' player loses' : ' players lose') + ' a point' : '');
   $('win-overlay').hidden = false; confettiWaves();
 }
 
@@ -562,7 +586,7 @@ async function reveal(){
   big.className = 'big'; big.textContent = '?'; names.className = 'names'; names.textContent = ' ';
   msg.textContent = 'All ' + snap.length + ' bids are in…'; await sleep(3000); if(my!==tok) return;
   msg.textContent = 'Counting up from 1…'; await sleep(2500);
-  let winner = null;
+  let winner = null; const crossed = [];
   for(let n=1;n<=maxBid;n++){
     if(my!==tok) return;
     const g = groups[n]; cells[n].classList.add('cur'); big.className = 'big pop'; big.textContent = n; Music.progress(n / maxBid);
@@ -571,13 +595,13 @@ async function reveal(){
     msg.textContent = g.length===1 ? 'Someone picked ' + n + '…' : g.length + ' people picked ' + n + '…'; names.textContent = ' ';
     await sleep(2000);
     if(g.length > 1){
-      for(let i=0;i<g.length;i++){ names.textContent = g.slice(0,i+1).map(p => p.name).join('  ·  '); tags[g[i].id].classList.add('x'); await sleep(1300); }
+      for(let i=0;i<g.length;i++){ names.textContent = g.slice(0,i+1).map(p => p.name).join('  ·  '); tags[g[i].id].classList.add('x'); crossed.push(g[i].id); await sleep(1300); }
       await sleep(1000);
       Music.hit(); big.className = 'big bad shake'; msg.textContent = '💥 Collision! ' + n + ' is eliminated';
       cells[n].classList.remove('cur'); cells[n].classList.add('out'); await sleep(3000); big.className = 'big';
     } else {
       names.textContent = '…'; msg.textContent = 'Only one person picked ' + n + '…'; big.className = 'big good'; Music.riser(4.5); await sleep(4500);
-      winner = {n, name:g[0].name, id:g[0].id}; cells[n].classList.remove('cur'); cells[n].classList.add('win'); tags[g[0].id].classList.add('win');
+      winner = {n, name:g[0].name, id:g[0].id, pts:winPts(curMode(), n), hit:curMode()==='penalty' ? crossed.length : 0, penalised:curMode()==='penalty' ? crossed.slice() : []}; cells[n].classList.remove('cur'); cells[n].classList.add('win'); tags[g[0].id].classList.add('win');
       big.className = 'big win pop'; msg.textContent = '🏆 We have a winner!'; names.textContent = g[0].name + ' wins with ' + n + '!';
       celebrate(winner); Music.fanfare(); break;
     }
@@ -588,8 +612,13 @@ async function reveal(){
   }
   revealing = false; $('skip').hidden = true;
   if(my===tok){
-    if(winner){ const pl = players.find(x => x.id === winner.id); try { await set(ref(db, `${base()}/players/${winner.id}/wins`), ((pl && pl.wins) || 0) + 1); } catch(e){} }
-    try { await set(ref(db, `${base()}/history/${state.round}`), {round:state.round, n:winner ? winner.n : null, name:winner ? winner.name : null}); } catch(e){}
+    if(winner){
+      const upd = {}, wp = players.find(x => x.id === winner.id);
+      if(wp){ upd[winner.id + '/score'] = (wp.score || 0) + winner.pts; upd[winner.id + '/wins'] = (wp.wins || 0) + 1; }
+      winner.penalised.forEach(id => { const pl = players.find(x => x.id === id); if(pl) upd[id + '/score'] = Math.max(0, (pl.score || 0) - 1); });
+      try { await update(ref(db, `${base()}/players`), upd); } catch(e){}
+    }
+    try { await set(ref(db, `${base()}/history/${state.round}`), {round:state.round, n:winner ? winner.n : null, name:winner ? winner.name : null, pts:winner ? winner.pts : null, hit:winner ? winner.hit : 0}); } catch(e){}
     await writeState({phase:'done', result:winner});
   }
 }
